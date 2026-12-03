@@ -236,3 +236,107 @@ class TestPaymentTierValidation(AccountTestInvoicingCommon):
             self._pay(bill)
         bill.action_toggle_block_payment()
         self._pay(bill)
+
+    # ------------------------------------------------------------------
+    # Dos niveles: validación previa según la etiqueta del proveedor
+    # ------------------------------------------------------------------
+
+    def _two_levels(self):
+        """Sumar un nivel previo para los proveedores con una etiqueta.
+
+        Firma primero la regla de mayor secuencia; la del aprobador del
+        proveedor pasa a «Aprobar por secuencia» para esperar su turno.
+        """
+        tag = self.env["res.partner.category"].create({"name": "Aprobación previa"})
+        self.partner_a.category_id = tag
+        base_rule = self.env.ref(
+            "account_move_payment_tier_validation.tier_definition_vendor_bill_payment"
+        )
+        base_rule.approve_sequence = True
+        return self.env["tier.definition"].create(
+            {
+                "name": "Validación previa",
+                "model_id": self.env.ref("account.model_account_move").id,
+                "review_type": "individual",
+                "reviewer_id": self.other_user.id,
+                "sequence": base_rule.sequence + 10,
+                "approve_sequence": True,
+                "company_id": False,
+                "definition_domain": str(
+                    [
+                        ("move_type", "in", ["in_invoice", "in_receipt"]),
+                        ("partner_id.category_id", "in", tag.ids),
+                    ]
+                ),
+            }
+        )
+
+    def _blocked_message(self, bill):
+        with self.assertRaises(UserError) as error:
+            self._pay(bill)
+        return error.exception.args[0]
+
+    def test_two_levels_sign_in_order(self):
+        self._two_levels()
+        bill = self._bill()
+        self.assertEqual(len(bill.review_ids), 2)
+        self.assertTrue(bill.with_user(self.other_user).can_review)
+        self.assertFalse(bill.with_user(self.approver).can_review)
+        # El aprobador del proveedor todavía no puede firmar.
+        bill.with_user(self.approver).action_payment_approval_validate()
+        self.assertEqual(bill.payment_state, "blocked")
+        # Con la primera firma el pago sigue bloqueado.
+        bill.with_user(self.other_user).validate_tier()
+        self.assertEqual(bill.validation_status, "pending")
+        self.assertEqual(bill.payment_state, "blocked")
+        with self.assertRaises(UserError):
+            self._pay(bill)
+        bill.invalidate_recordset(["can_review"])
+        self.assertTrue(bill.with_user(self.approver).can_review)
+        # Recién la última lo libera.
+        bill.with_user(self.approver).validate_tier()
+        self.assertEqual(bill.validation_status, "validated")
+        self.assertEqual(bill.payment_state, "not_paid")
+        self._pay(bill)
+
+    def test_blocked_message_names_who_has_the_turn(self):
+        self._two_levels()
+        bill = self._bill()
+        message = self._blocked_message(bill)
+        self.assertIn(self.other_user.name, message)
+        self.assertNotIn(self.approver.name, message)
+        with self.assertRaises(UserError) as error:
+            bill.action_toggle_block_payment()
+        self.assertIn(self.other_user.name, error.exception.args[0])
+        self.assertNotIn(self.approver.name, error.exception.args[0])
+        bill.with_user(self.other_user).validate_tier()
+        message = self._blocked_message(bill)
+        self.assertIn(self.approver.name, message)
+        self.assertNotIn(self.other_user.name, message)
+
+    def test_blocked_message_single_level(self):
+        bill = self._bill()
+        self.assertIn(self.approver.name, self._blocked_message(bill))
+
+    def test_two_levels_first_rejects(self):
+        self._two_levels()
+        bill = self._bill()
+        bill.with_user(self.other_user).reject_tier()
+        self.assertEqual(bill.validation_status, "rejected")
+        self.assertEqual(bill.payment_state, "blocked")
+        self.assertFalse(bill.with_user(self.approver).can_review)
+        message = self._blocked_message(bill)
+        self.assertIn(self.other_user.name, message)
+        self.assertNotIn(self.approver.name, message)
+        with self.assertRaises(UserError) as error:
+            bill.action_toggle_block_payment()
+        self.assertIn(self.other_user.name, error.exception.args[0])
+
+    def test_two_levels_untagged_supplier_keeps_one(self):
+        self._two_levels()
+        self.partner_b.payment_approver_id = self.approver
+        bill = self._bill(partner=self.partner_b)
+        self.assertEqual(len(bill.review_ids), 1)
+        bill.with_user(self.approver).validate_tier()
+        self.assertEqual(bill.validation_status, "validated")
+        self.assertEqual(bill.payment_state, "not_paid")

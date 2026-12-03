@@ -45,14 +45,14 @@ class AccountMoveLine(models.Model):
             return
         details = []
         for move in blocked:
-            if move.payment_approval_blocked and move.payment_approver_id:
-                details.append(
-                    self.env._(
-                        "- %(move)s (aprueba: %(approver)s)",
-                        move=move.display_name,
-                        approver=move.payment_approver_id.name,
-                    )
-                )
+            # Quién tiene la firma ahora (o quién rechazó), no el aprobador del
+            # proveedor: con varios niveles puede estar esperando a otro.
+            label = (
+                move.payment_approval_blocked
+                and move._payment_approval_status_label()
+            )
+            if label:
+                details.append(f"- {move.display_name} ({label})")
             else:
                 details.append(f"- {move.display_name}")
         raise UserError(

@@ -162,15 +162,62 @@ class AccountMove(models.Model):
             self._payment_approval_unblock()
         return res
 
+    def _payment_approval_turn_reviews(self):
+        """Revisiones a las que les toca firmar ahora.
+
+        Con varios niveles en secuencia no es el aprobador del proveedor, sino
+        el del nivel que está en turno (mismo criterio que `can_review`).
+        """
+        self.ensure_one()
+        pending = self.review_ids.filtered(lambda r: r.status == "pending")
+        if not pending:
+            return pending
+        turn = min(pending.mapped("sequence"))
+        return pending.filtered(lambda r: not r.approve_sequence or r.sequence == turn)
+
+    def _payment_approval_status_label(self):
+        """Texto corto para los mensajes de pago bloqueado: quién tiene la firma
+        pendiente o quién lo rechazó. Vacío si no hay una aprobación en curso."""
+        self.ensure_one()
+        rejected = self.review_ids.filtered(lambda r: r.status == "rejected")
+        if rejected:
+            return self.env._(
+                "rechazado por: %s",
+                ", ".join(rejected.done_by.mapped("name")) or "-",
+            )
+        names = [n for n in self._payment_approval_turn_reviews().mapped("todo_by") if n]
+        if names:
+            # Sin repetidos y en el orden de los niveles.
+            return self.env._("aprueba: %s", ", ".join(dict.fromkeys(names)))
+        return ""
+
     def action_toggle_block_payment(self):
         for move in self:
             if move.payment_state == "blocked" and move._payment_approval_pending():
+                label = move._payment_approval_status_label()
+                if move.validation_status == "rejected":
+                    raise UserError(
+                        self.env._(
+                            "La aprobación del pago de %(move)s fue rechazada "
+                            "(%(label)s): no se puede desbloquear a mano.",
+                            move=move.display_name,
+                            label=label,
+                        )
+                    )
+                if label:
+                    raise UserError(
+                        self.env._(
+                            "El pago de %(move)s está pendiente de aprobación "
+                            "(%(label)s): se desbloquea solo al aprobarse.",
+                            move=move.display_name,
+                            label=label,
+                        )
+                    )
                 raise UserError(
                     self.env._(
-                        "El pago de %(move)s está pendiente de aprobación de "
-                        "%(approver)s: se desbloquea solo al aprobarse.",
+                        "El pago de %(move)s está pendiente de aprobación: se "
+                        "desbloquea solo al aprobarse.",
                         move=move.display_name,
-                        approver=move.payment_approver_id.name or "-",
                     )
                 )
         res = super().action_toggle_block_payment()

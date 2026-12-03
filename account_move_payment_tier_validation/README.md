@@ -55,8 +55,20 @@ solo las que le tocan al usuario; las que exigen comentario se aprueban de a una
 Desde la app Mis aprobaciones se usa su botón *Aprobar seleccionadas*, que sirve para cualquier
 tipo de documento.
 
-El aprobador necesita poder ver facturas (por ejemplo, *Contabilidad: solo lectura*); no necesita
-permiso de escritura.
+## Permisos del aprobador
+
+El aprobador necesita poder leer las facturas que aprueba; no necesita permiso de escritura. Sin
+ese permiso le da *Error de acceso* en cualquier pantalla, porque el ícono de aprobaciones busca
+sus pendientes con su usuario. Dos opciones:
+
+- **Aprobador de pagos** (grupo de este módulo, en la ficha del usuario): ve en solo lectura
+  únicamente las facturas en las que figura como revisor, estén pendientes, en espera de su turno
+  o ya firmadas. No ve el resto de la contabilidad ni el menú de Contabilidad: entra por el ícono
+  de aprobaciones o por la app Mis aprobaciones.
+- **Contabilidad: solo lectura** (o superior): ve toda la contabilidad y el menú *Pagos por
+  aprobar*.
+
+Los grupos se suman: quien tiene los dos ve todo.
 
 ## Configuración
 
@@ -65,6 +77,23 @@ Se instala una regla en *Ajustes > Técnico > Tier Validations > Tier Definition
 aprobador. Se puede editar: dominio (por ejemplo, solo arriba de cierto monto), comentario
 obligatorio, avisos por correo, o sumar más niveles (otra regla con secuencia distinta, por
 ejemplo Tesorería para montos altos).
+
+### Varios niveles
+
+Para que alguien valide antes que el aprobador del proveedor (por ejemplo, según una etiqueta
+del contacto):
+
+1. Crear otra regla sobre *Asiento contable* con el dominio que corresponda (*Tipo* en factura o
+   recibo de proveedor y, por ejemplo, *Contacto > Etiquetas*) y su revisor.
+2. Darle una **secuencia mayor** que la de la regla del proveedor: firma primero la regla de
+   mayor secuencia.
+3. Tildar **Aprobar por secuencia** en las dos reglas; si no, el aprobador del proveedor puede
+   firmar sin esperar.
+
+El pago se desbloquea recién con la última firma. Los mensajes de pago bloqueado nombran a quien
+tiene la firma en ese momento (o a quien rechazó), no al aprobador del proveedor. Las reglas se
+evalúan al confirmar la factura: cambiar después la etiqueta del contacto no modifica las
+aprobaciones ya pedidas.
 
 ## Dependencias
 

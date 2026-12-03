@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- Para quien aprueba pagos sin ser de Contabilidad: lee solo las facturas
+         en las que figura como revisor (pendientes o ya firmadas). Sin
+         categoría, para no tocar el selector de niveles de Contabilidad. -->
+    <record id="group_payment_approver" model="res.groups">
+        <field name="name">Aprobador de pagos</field>
+        <field name="comment">Puede ver, en solo lectura, las facturas de proveedor cuyo pago le toca aprobar (o ya aprobó), sin acceso al resto de la contabilidad.</field>
+    </record>
+
+    <!-- Las reglas por grupo se suman: quien además tiene un grupo de
+         Contabilidad sigue viendo todo. -->
+    <record id="account_move_rule_payment_approver" model="ir.rule">
+        <field name="name">Aprobador de pagos: facturas en las que es revisor</field>
+        <field name="model_id" ref="account.model_account_move"/>
+        <field name="domain_force">[('review_ids.reviewer_ids', 'in', [user.id])]</field>
+        <field name="groups" eval="[(4, ref('group_payment_approver'))]"/>
+    </record>
+
+    <record id="account_move_line_rule_payment_approver" model="ir.rule">
+        <field name="name">Aprobador de pagos: líneas de las facturas en las que es revisor</field>
+        <field name="model_id" ref="account.model_account_move_line"/>
+        <field name="domain_force">[('move_id.review_ids.reviewer_ids', 'in', [user.id])]</field>
+        <field name="groups" eval="[(4, ref('group_payment_approver'))]"/>
+    </record>
+
+    <!-- El formulario de una factura pagada mira sus conciliaciones (campo
+         «tiene asientos conciliados»): solo las de sus facturas. -->
+    <record id="account_partial_reconcile_rule_payment_approver" model="ir.rule">
+        <field name="name">Aprobador de pagos: conciliaciones de las facturas en las que es revisor</field>
+        <field name="model_id" ref="account.model_account_partial_reconcile"/>
+        <field name="domain_force">['|', ('debit_move_id.move_id.review_ids.reviewer_ids', 'in', [user.id]), ('credit_move_id.move_id.review_ids.reviewer_ids', 'in', [user.id])]</field>
+        <field name="groups" eval="[(4, ref('group_payment_approver'))]"/>
+    </record>
+
+</odoo>

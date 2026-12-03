@@ -1,0 +1,5 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_account_move_payment_approver,account.move payment approver,account.model_account_move,group_payment_approver,1,0,0,0
+access_account_move_line_payment_approver,account.move.line payment approver,account.model_account_move_line,group_payment_approver,1,0,0,0
+access_account_journal_payment_approver,account.journal payment approver,account.model_account_journal,group_payment_approver,1,0,0,0
+access_account_partial_reconcile_payment_approver,account.partial.reconcile payment approver,account.model_account_partial_reconcile,group_payment_approver,1,0,0,0
